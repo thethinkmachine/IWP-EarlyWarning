@@ -23,15 +23,17 @@ A warning counts only if the alarm starts 1 to 60 minutes before the failure.
 | Isolation Forest | 4 of 7 | 1 to 52 min | 5.8 |
 | Focused surprise | 5 of 7 | 4 to 56 min | 8.1 |
 
+On 28 June (the 56 minutes) the pump had probably stopped about 6 hours before the failure was logged, so I don't count that one as a real early warning. The other four came 4 to 15 minutes ahead. Without 28 June both models warned 4, so these failures alone don't show which model is better.
+
 Most of the false alarms come in April and May, when there is little history to learn from. From June to August focused surprise has about 2.5 per 30 days.
 
 ## Limits
 
 - 7 failures on one pump is a small test.
 - I tried other models on the same failures before settling on this one, so the result may be a little flattering.
-- Four of the five warnings are 15 minutes or shorter.
+- The warnings are short. Leaving out 28 June, they came 4 to 15 minutes ahead.
 - Slow wear over days is missed, because the model only looks back 6 hours.
-- In a separate test with artificial failures on sensors that had never failed before, about 7 in 10 were missed. That test is not in this repo.
+- In a separate test with artificial failures on sensors that had never failed before, focused surprise warned 28% and the Isolation Forest 3%, so about 7 in 10 were still missed. That test is not in this repo.
 
 ## Run it
 
