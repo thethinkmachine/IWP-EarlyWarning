@@ -6,6 +6,8 @@ The data covers April to August 2018, with 52 sensors and only 7 failures. That 
 
 Everything is in [water_pump_early_warning.ipynb](water_pump_early_warning.ipynb), with its outputs saved.
 
+There is also a 3D walk-through of the model in [visualization](visualization). To open it, run `python -m http.server` in that folder and go to http://localhost:8000.
+
 ## How it works
 
 The main model is called focused surprise. Each sensor is compared with its own last 6 hours, and gets a score for how rare its current reading is. The alarm goes off when a few sensors are very surprised at the same time. If many sensors move together, it is probably a change in how the pump is being run, so the model stays quiet.
@@ -42,4 +44,4 @@ pip install -r requirements.txt
 jupyter notebook water_pump_early_warning.ipynb
 ```
 
-The data is not included here. Download `sensor.csv` from [pump_sensor_data on Kaggle](https://www.kaggle.com/datasets/nphantawee/pump-sensor-data) and put it in this folder. Without it, the notebook reads a copy from Hugging Face. A full run takes a minute or two.
+The full data is not included here. Download `sensor.csv` from [pump_sensor_data on Kaggle](https://www.kaggle.com/datasets/nphantawee/pump-sensor-data) and put it in this folder. Without it, the notebook reads a copy from Hugging Face. A full run takes a minute or two.

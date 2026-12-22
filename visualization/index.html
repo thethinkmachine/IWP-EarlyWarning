@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focused surprise in 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* one palette in both themes: deep pump-room teal, foam, signal coral, brass for "expected" */
+:root{color-scheme:dark;--bg:#0d3a3d;--deep:#092c2f;--ink:#f1faf7;--soft:#b4d3cd;--foam:#9fd8cf;--hot:#ff6b4a;--brass:#f2cf7e;--line:#2b5c5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+button,select{font:500 15px Barlow,system-ui,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 13px;cursor:pointer}
+select{background:var(--deep);font-size:16px}
+button:hover{border-color:var(--foam)}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{height:100%;display:grid;grid-template:minmax(0,1fr) auto/370px minmax(0,1fr)}
+#panel{background:var(--deep);padding:24px 24px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+#panel h1{font-size:29px;font-weight:700}
+#steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#steps button{padding:0 4px}
+#steps button[aria-current=step]{background:var(--foam);color:#07282a;border-color:var(--foam);font-weight:600}
+#cap h2{font-size:27px;font-weight:600;margin-bottom:7px}
+#cap p{margin:0 0 9px;color:var(--soft)}
+#cap b{color:var(--ink);font-weight:600}
+#now{border-top:1px solid var(--line);padding-top:13px;font-size:17px;line-height:1.45}
+#now .hot{color:var(--hot);font-weight:600}#now .br{color:var(--brass);font-weight:600}
+.pn{display:flex;gap:8px;margin-top:auto;position:sticky;bottom:-18px;background:var(--deep);padding:8px 0 18px;margin-bottom:-18px}.pn button{flex:1}
+#next{background:var(--hot);border-color:var(--hot);color:#2a0b03;font-weight:600}
+#view{position:relative;overflow:hidden;touch-action:none}
+#view canvas{display:block;position:absolute;inset:0}
+.lb{position:absolute;left:0;top:0;font-size:14px;line-height:1.25;font-weight:500;pointer-events:none;white-space:nowrap;text-shadow:0 0 6px #0d3a3d,0 0 3px #0d3a3d,0 1px 2px #0d3a3d;transition:opacity .25s;will-change:transform}
+.lb.hot{color:var(--hot);font-weight:600}.lb.br{color:var(--brass)}.lb.sf{color:var(--soft)}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--soft)}
+#hint{position:absolute;right:14px;top:12px;font-size:14px;color:var(--soft);pointer-events:none}
+#dock{grid-column:1/-1;background:#0b3336;border-top:1px solid var(--line);padding:12px 24px 14px;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px 14px;align-items:center}
+#dock label{font-size:14px;color:var(--soft);display:grid;gap:3px}
+#play{width:92px;background:var(--ink);color:#07282a;border-color:var(--ink);font-weight:600}
+#tl{position:relative;padding-top:2px}
+#spark{display:block;width:100%;height:46px}
+#t{display:block;width:100%;height:26px;margin:0;accent-color:var(--foam)}
+#tick{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+#tick b{color:var(--ink);font-weight:600}
+@media(max-width:860px){
+ body{overflow:auto}#app{height:auto;min-height:100%;grid-template:44vh auto 1fr/minmax(0,1fr)}
+ #view{order:-2;position:sticky;top:0;z-index:2}#dock{order:-1}#panel{padding:16px 16px 20px;gap:13px;overflow:visible}
+ #panel h1{font-size:27px}#cap h2{font-size:24px}#steps button{padding:0 6px}
+ #dock{padding:8px 16px 12px;grid-template-columns:auto minmax(0,1.5fr) minmax(0,1fr)}
+ #dock label select{width:100%}#tl{grid-column:1/-1;grid-row:1}#spark{height:32px}#play{align-self:end;width:74px}
+ #hint{display:none}.pn{position:static;padding:0;margin:0}.lb{font-size:13px}
+}
+</style>
+<div id="app">
+ <section id="panel">
+  <h1>How focused surprise hears a pump about to fail</h1>
+  <nav id="steps" aria-label="Steps"></nav>
+  <div id="cap"></div>
+  <div id="now" aria-live="off"></div>
+  <div class="pn"><button id="prev">Back</button><button id="next">Next step</button></div>
+ </section>
+ <section id="view" aria-label="3D scene"><div id="load">Loading the pump's sensor readings… <span id="pct"></span></div><div id="hint">Drag to turn, scroll to zoom, click a pillar to pick its sensor</div></section>
+ <section id="dock">
+  <button id="play">Play</button>
+  <label for="ev">Real hour, 2018<select id="ev"></select></label>
+  <div id="tl"><svg id="spark" viewBox="0 0 61 6" preserveAspectRatio="none" aria-hidden="true"></svg>
+   <input id="t" type="range" min="0" max="60" value="48" aria-label="Minute of the replay"><div id="tick"><span id="ta">60 min before</span><b id="tn"></b><span id="tb">pump breaks</span></div></div>
+  <label for="sn">Sensor<select id="sn"></select></label>
+ </section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>{
+const $=i=>document.getElementById(i), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fail=m=>{$('load').style.display='grid';$('load').textContent=m};
+const dec=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer)};
+const nf=v=>Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2), sg=v=>(v<0?'−':'+')+nf(Math.abs(v));
+const big=v=>Math.round(+v.toPrecision(2)).toLocaleString('en-US');
+const NAMES=['Overview','Expect','Gap','Rarity','Gate','Top 3','Alarm','Re-learn','Pump'],ORD=[8,0,1,2,3,4,5,6,7];
+const NOTE={'8 Jul':'8 Jul: warned 7 min ahead','25 May':'25 May: warned 15 min ahead','12 Apr':'12 Apr: warned 9 min ahead','18 Apr':'18 Apr: warned 4 min ahead','28 Jun':'28 Jun: 56 min before the log, pump likely stopped','25 Jul':'25 Jul: missed','19 May':'19 May: missed, no sign','mode':'30 Apr: many sensors move, no failure'};
+const CAP=[
+ ['Fifty sensors, one question','<p>Each ribbon is one sensor over the last six hours, flowing towards now. Every minute each one is asked: <b>how rare is what you are doing, compared with your own recent past?</b></p><p>The answer is the pillar at its end. The alarm sounds only when a few pillars are very tall together. No failure is ever shown to the model.</p>'],
+ ['Expect: the middle of the last six hours','<p>The brass line is the sensor’s <b>median</b> reading from about six hours ago up to five minutes ago. That is what it should read now.</p><p>The window slides every minute, so slow drift is absorbed. The five-minute pause stops a sudden change from hiding inside its own expectation.</p>'],
+ ['Gap: reading minus expectation','<p>The coral bar is the distance between what the sensor reads now and what it was expected to read.</p><p>A gap of 5 is huge for one sensor and nothing for another, so gaps can’t be compared yet. The next step fixes that.</p>'],
+ ['Rarity: every normal gap, counted','<p>Each row is one sensor’s <b>rarity table</b>: how often each size of gap turned up in past normal running. Tall means common. Heights are on a log scale.</p><p>The ball is this minute’s gap. On the ridge it is ordinary; out on the flat it is rare. <b>Surprise</b> counts the zeros: 1 in 1,000 scores 3.</p>'],
+ ['Gate: a few, or everybody?','<p>The glass sheet sits at surprise 2.5, about 1 in 300. The model counts the pillars that break through it.</p><p><b>Up to 6:</b> suspicious, the gate stays open. <b>More than 6:</b> probably the pump changing how it runs, so the score becomes 0. Try the 30 Apr hour to see it shut.</p>'],
+ ['Top 3: one score per minute','<p>The three most surprised sensors are averaged into a single score.</p><p>Three, so one faulty sensor can’t sound the alarm alone. The cost shows on 25 Jul: only one sensor moved clearly, and two calm ones diluted it.</p>'],
+ ['Alarm: is the score above the line?','<p>Each bar is one minute’s score. The brass line is the <b>alarm level</b>, learned from recent normal running: the lowest level that would have raised at most one alarm per full month there.</p><p>Coral bars are minutes in alarm. Grey stubs are minutes the gate set to zero.</p>'],
+ ['Re-learn: a fresh start after every repair','<p>Each step is one repair-to-repair cycle. <b>Foam:</b> older normal running that builds the rarity tables. <b>Brass:</b> the newest fifth, which sets the alarm level. <b>Coral:</b> the cycle then watched live.</p><p>Everything learned comes from before the cycle. Result: <b>5 of 7 failures warned</b>, 4 to 56 minutes ahead, with 8.1 false alarms per 30 days. On 28 June, the 56 minutes, the pump had probably already stopped. Seven failures is a small test.</p>'],
+ ['One pump, fifty sensors','<p><b>Fifty sensors</b> report once a minute, each lead running to its own pillar. A lead turns coral when its sensor does something rare; the lamp lights when the model sounds the alarm.</p><p>The readings are real. The dataset doesn’t name its sensors or the pump’s make, so the pump and where the leads attach are an illustration.</p>']];
+$('steps').innerHTML=ORD.map(i=>`<button data-i="${i}">${NAMES[i]}</button>`).join('');
+let D,E,ev=0,st=8,mi=48,sel=0,userSel=false,playing=0,playEnd=60,acc=0,api;
+
+const load=async()=>{
+ const r=await fetch('data.json'); if(!r.ok)throw 0;
+ const rd=r.body.getReader(),ch=[];let n=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('pct').textContent=(n/1e6).toFixed(1)+' MB received'}
+ D=JSON.parse(await new Blob(ch).text());
+ for(const e of D.events){e.raw=dec(e.raw,Float32Array);e.exp=dec(e.exp,Float32Array);e.sur=dec(e.sur,Uint16Array);e.H=dec(e.H,Uint16Array);
+  const a=e.name==='mode'?e.n:e.score;e.key=a.indexOf(Math.max(...a))}
+};
+const S=(m,j)=>E.sur[m*50+j]/400, X=(m,j)=>E.exp[m*50+j], R=(m,j)=>E.raw[(365+m)*50+j], bad=v=>v<-9000;
+const gapN=(m,j)=>bad(R(m,j))||bad(X(m,j))?0:Math.asinh((R(m,j)-X(m,j))/E.iqr[j]);
+const order=m=>[...Array(50).keys()].sort((a,b)=>S(m,b)-S(m,a));
+const nm=j=>'sensor_'+String(D.sensors[j]).padStart(2,'0');
+
+function scene(){
+ const shape=a=>Math.max(-3.1,Math.min(3.1,Math.asinh(Math.sinh(a)/5)*.8));
+ const V=$('view'),T=THREE,sc=new T.Scene(),bg=0x0d3a3d;sc.background=new T.Color(bg);sc.fog=new T.Fog(bg,26,58);
+ const rn=new T.WebGLRenderer({antialias:true});rn.setPixelRatio(Math.min(devicePixelRatio,2));rn.shadowMap.enabled=true;rn.shadowMap.type=T.PCFSoftShadowMap;V.prepend(rn.domElement);
+ const cam=new T.PerspectiveCamera(38,1,.1,140),oc=new T.OrbitControls(cam,rn.domElement);oc.enableDamping=!calm;oc.maxPolarAngle=1.52;oc.minDistance=4;oc.maxDistance=60;
+ sc.add(new T.HemisphereLight(0xd9fff6,0x0a2a2c,.72));
+ const sun=new T.DirectionalLight(0xfff1dc,.75);sun.position.set(-9,17,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,far:50});sun.shadow.radius=5;sc.add(sun);
+ const F=-3.2,xs=j=>(j-24.5)*.42,zt=m=>m*.05,PZ=1.3,PH=.92,C=h=>new T.Color(h),HOT=C(0xff6b4a),FOAM=C(0x9fd8cf),DIM=C(0x2f6f70),BR=C(0xf2cf7e),WH=C(0xffffff),GREY=C(0x6d8f90),c=new T.Color();
+ const G={},g=(n,a)=>{const q=new T.Group();q.a=a[0];q.to=a;G[n]=q;sc.add(q);return q};
+ const mt=(M,o)=>{const m=new M({transparent:true,...o});m.b=o.opacity??1;return m};
+ // stages:       all exp gap rar gate top alm rel
+ g('flow',  [1,.13,.13,0,.16,.1,0,0,.3]);g('one',[0,1,1,0,0,0,0,0,0]);g('win',[0,1,0,0,0,0,0,0,0]);g('gap',[0,0,1,0,0,0,0,0,0]);
+ g('pil',   [1,0,0,0,1,1,0,0,1]);g('gate',[.45,0,0,0,1,0,0,0,0]);g('hill',[0,0,0,1,0,0,0,0,0]);g('top',[0,0,0,0,0,1,0,0,0]);g('alm',[0,0,0,0,0,0,1,0,0]);g('step',[0,0,0,0,0,0,0,1,0]);g('hrs',[1,1,.6,0,.25,.2,0,0,.3]);
+ const fl=new T.Mesh(new T.PlaneGeometry(160,160),new T.MeshLambertMaterial({color:0x0f4245}));fl.rotation.x=-Math.PI/2;fl.position.y=F-.02;fl.receiveShadow=true;sc.add(fl);
+ for(let h=0;h<7;h++){const m=new T.Mesh(new T.PlaneGeometry(22,.05),mt(T.MeshBasicMaterial,{color:0x4d8b8a,opacity:.6}));m.rotation.x=-Math.PI/2;m.position.set(0,F+.01,zt(-h*60));G.hrs.add(m)}
+ g('pump',[1,0,0,0,0,0,1,0,1]);g('wire',[1,0,0,0,0,0,0,0,1]);
+ // the pump: motor, coupling, glass-fronted casing with its impeller, pipes, beacon. Its long axis is x.
+ const PU=G.pump,PX=-15.4,PZZ=4,PS=.82;PU.scale.setScalar(PS);
+ const part=(geo,col,x,y,z,o={},to=PU)=>{const m=new T.Mesh(geo,mt(o.glass?T.MeshPhongMaterial:T.MeshPhongMaterial,{color:col,shininess:o.glass?120:45,specular:0x557a78,opacity:o.glass?.24:1,side:o.glass?T.DoubleSide:T.FrontSide}));m.position.set(x,y,z);if(o.ax)m.rotation.z=Math.PI/2;if(o.glass)m.material.depthWrite=false;m.castShadow=!o.glass;m.receiveShadow=true;to.add(m);return m};
+ const cy=(a,b,h,n=40,op)=>new T.CylinderGeometry(a,b,h,n,1,!!op),bx=(a,b,c)=>new T.BoxGeometry(a,b,c),STEEL=0xc7d6d3,PAINT=0x74b9c4,DARK=0x3b5a5c;
+ part(bx(9.4,.35,3),DARK,0,.18,0);[-3.6,-1.6].forEach(x=>part(bx(.5,.9,2.1),DARK,x,.8,0));part(bx(.9,.8,1.6),DARK,2.1,.75,0);
+ part(cy(1.12,1.12,3.5),PAINT,-2.6,2,0,{ax:1});for(let i=0;i<13;i++)part(cy(1.27,1.27,.07),PAINT,-3.95+i*.225,2,0,{ax:1});
+ part(cy(1.2,1,.55),STEEL,-4.6,2,0,{ax:1});part(bx(1.1,.55,1),STEEL,-2.5,3.45,0);part(cy(.75,1.05,.4),STEEL,-.7,2,0,{ax:1});
+ const rot=new T.Group();rot.position.set(0,2,0);PU.add(rot);part(cy(.2,.2,3.4),STEEL,.9,0,0,{ax:1},rot);part(cy(.5,.5,.32,8),0xf1faf7,-.12,0,0,{ax:1},rot);part(cy(.5,.5,.32,8),0xf1faf7,.3,0,0,{ax:1},rot);
+ part(cy(.62,.72,.95),PAINT,1.05,2,0,{ax:1});part(cy(1.75,1.75,.2),PAINT,1.65,2,0,{ax:1});part(new T.TorusGeometry(1.6,.3,20,56),PAINT,2.2,2,0).rotation.y=Math.PI/2;
+ part(cy(1.55,1.55,1.05,48,1),0xd8fff8,2.25,2,0,{ax:1,glass:1});part(cy(1.55,1.55,.05),0xd8fff8,2.8,2,0,{ax:1,glass:1});
+ part(cy(1.3,1.3,.08),0xf1faf7,1.95,0,0,{ax:1},rot);for(let i=0;i<7;i++){const b=part(bx(.5,.95,.09),0xf1faf7,2.2,0,0,{},rot),a=i/7*6.283;b.position.set(2.2,Math.cos(a)*.78,Math.sin(a)*.78);b.rotation.x=a+.55}part(new T.SphereGeometry(.3,24,16),STEEL,2.35,0,0,{},rot);
+ part(cy(.55,.55,2.3,32,1),0xd8fff8,3.95,2,0,{ax:1,glass:1});part(cy(.85,.85,.16),STEEL,2.95,2,0,{ax:1});part(cy(.85,.85,.16),STEEL,5.1,2,0,{ax:1});
+ part(cy(.48,.48,3.1,32,1),0xd8fff8,2.2,5,-1.05,{glass:1});part(cy(.6,.75,.6),PAINT,2.2,3.4,-1.05);part(cy(.8,.8,.16),STEEL,2.2,3.75,-1.05);part(cy(.8,.8,.16),STEEL,2.2,6.55,-1.05);
+ const drops=[...Array(26).keys()].map(i=>{const m=part(new T.SphereGeometry(.1+.05*(i%3),10,8),0x9fe9f2,0,0,0);m.castShadow=false;m.u=i/26;m.a=i*2.4;return m});
+ part(cy(.06,.06,1.1),STEEL,-4.2,3.7,0);const lamp=part(cy(.27,.3,.5,24),0x5b7f80,-4.2,4.45,0),glow=new T.PointLight(0xff6b4a,0,12);glow.position.set(-4.2,4.7,.6);PU.add(glow);
+ // one lead per sensor, from a stud on the pump to the foot of its pillar
+ const wires=[...Array(50).keys()].map(j=>{const row=j%5,u=Math.floor(j/5)/9,lx=-4.1+u*6.2,on=lx>1.2?1.75:lx>-.6?.72:1.3,a=.35+row*.42,L3=new T.Vector3(lx,2+Math.sin(a)*on*.96,Math.cos(a)*on*.96);
+  const A=L3.clone().multiplyScalar(PS).add(new T.Vector3(PX,F,PZZ)),B=new T.Vector3((j-24.5)*.42,F+.06,1.62),lane=3.1+(49-j)*.055;
+  const cv=new T.CatmullRomCurve3([A,new T.Vector3(A.x+.25,A.y-.5,A.z+.7),new T.Vector3(A.x+.8,F+.06,PZZ+2.2+row*.09),new T.Vector3(Math.max(-11.4,Math.min(B.x-.5,-10.8)),F+.06,lane),new T.Vector3(B.x-.12,F+.06,lane-.15>1.9?lane-.15:1.9),B],false,'catmullrom',.25);
+  const m=new T.Mesh(new T.TubeGeometry(cv,56,j%2?.013:.015,5),mt(T.MeshBasicMaterial,{color:0x9fd8cf})),k=new T.Mesh(new T.SphereGeometry(.085,12,10),m.material);k.position.copy(A);G.wire.add(m,k);return m});
+ const dead=()=>E.name==='28 Jun'||(mi===60&&E.name!=='mode');
+ // ribbons
+ const L=366,ribbon=(n,w)=>{const p=new Float32Array(n*L*6),co=new Float32Array(n*L*6),ix=[];
+  for(let j=0;j<n;j++)for(let i=0;i<L;i++){const a=(j*L+i)*2;if(i<L-1)ix.push(a,a+1,a+2,a+1,a+3,a+2);const q=a*3;p[q]=xs(j)-w;p[q+3]=xs(j)+w;p[q+2]=p[q+5]=zt(i-365)}
+  const ge=new T.BufferGeometry();ge.setAttribute('position',new T.BufferAttribute(p,3));ge.setAttribute('color',new T.BufferAttribute(co,3));ge.setIndex(ix);
+  const me=new T.Mesh(ge,mt(T.MeshBasicMaterial,{vertexColors:true,side:T.DoubleSide}));me.frustumCulled=false;return me};
+ const flow=ribbon(50,.12);G.flow.add(flow);
+ const lineP=new Float32Array(L*4*3),lineG=new T.BufferGeometry(),li=[];for(let i=0;i<L-1;i++)for(let k=0;k<4;k++){const a=i*4+k,b=i*4+(k+1)%4;li.push(a,b,a+4,b,b+4,a+4)}
+ lineG.setAttribute('position',new T.BufferAttribute(lineP,3));lineG.setIndex(li);const line=new T.Mesh(lineG,mt(T.MeshBasicMaterial,{color:0xffffff,side:T.DoubleSide}));line.frustumCulled=false;G.one.add(line);
+ const box=(w,h,d,col,o,M)=>new T.Mesh(new T.BoxGeometry(w,h,d),mt(M||T.MeshBasicMaterial,{color:col,opacity:o??1}));
+ const med=box(.16,.09,18,0xf2cf7e),med2=box(.1,.05,.25,0xf2cf7e,.55),slab=box(1.1,5.6,18,0xf2cf7e,.1),pause=box(1.1,5.6,.25,0xffffff,.3);slab.material.depthWrite=pause.material.depthWrite=false;G.one.add(med,med2);G.win.add(slab,pause);
+ const gb=box(.2,1,.2,0xff6b4a),gd=new T.Mesh(new T.SphereGeometry(.2,24,16),mt(T.MeshLambertMaterial,{color:0xffffff})),ge2=new T.Mesh(new T.SphereGeometry(.2,24,16),mt(T.MeshLambertMaterial,{color:0xf2cf7e}));G.gap.add(gb,gd,ge2);
+ // instanced helper
+ const M4=new T.Matrix4(),Q=new T.Quaternion(),P=new T.Vector3(),K=new T.Vector3();
+ const inst=(ge,n,grp,sh)=>{const m=new T.InstancedMesh(ge,mt(T.MeshLambertMaterial,{}),n);m.castShadow=m.receiveShadow=sh;m.frustumCulled=false;for(let i=0;i<n;i++)m.setColorAt(i,WH);grp.add(m);return m};
+ const put=(m,i,x,y,z,a,b,d)=>{M4.compose(P.set(x,y,z),Q,K.set(a,b,d));m.setMatrixAt(i,M4)};
+ const unit=new T.BoxGeometry(1,1,1),pil=inst(unit,50,G.pil,true),hP=new Float32Array(50);
+ const sheet=box(22,.03,1.6,0xbff5ea,.3);sheet.position.set(0,F+2.5*PH,PZ);sheet.material.depthWrite=false;G.gate.add(sheet);
+ // rarity landscape
+ const NB=53,hill=inst(unit,50*NB,G.hill,true),ball=inst(new T.SphereGeometry(.2,20,14),50,G.hill,true),bz=i=>(-6.5+(i+.5)*13/NB)*1.3,bh=(j,i)=>Math.log10(1+E.H[j*NB+i])*.95;
+ // top 3
+ const beams=[0,1,2].map(()=>{const m=new T.Mesh(new T.CylinderGeometry(.035,.035,1,8),mt(T.MeshBasicMaterial,{color:0xff6b4a}));G.top.add(m);return m}),orb=new T.Mesh(new T.SphereGeometry(.42,32,24),mt(T.MeshLambertMaterial,{color:0xff6b4a}));G.top.add(orb);
+ // alarm bars
+ const ab=inst(unit,61,G.alm,true),lev=box(21,.05,1.4,0xf2cf7e,.75);G.alm.add(lev);const ax=i=>(i-30)*.33;
+ // staircase
+ const dx=d=>(d-76.5)*.15,sy=k=>F+k*.55,sz=k=>5-k*1.75;
+ const blk=(a,b,k,col)=>{const m=new T.Mesh(unit,mt(T.MeshLambertMaterial,{color:col}));m.scale.set(Math.max(.02,dx(b)-dx(a)-.03),.5,1.1);m.position.set((dx(a)+dx(b))/2,sy(k)+.25,sz(k));m.castShadow=m.receiveShadow=true;G.step.add(m)};
+ D.cycles.forEach((y,k)=>{const base=new T.Mesh(unit,mt(T.MeshLambertMaterial,{color:0x15494c}));base.scale.set(dx(153)-dx(0)+.5,k*.55+.02,1.72);base.position.set(0,F+k*.275,sz(k));base.receiveShadow=true;G.step.add(base);
+  blk(0,y.cut,k,0x9fd8cf);blk(y.cut,y.start,k,0xf2cf7e);blk(y.start,y.end,k,0xff6b4a);
+  if(y.fail){const s=new T.Mesh(new T.SphereGeometry(.24,24,16),mt(T.MeshLambertMaterial,{color:y.fail.lead?0xffffff:0x6d8f90}));s.position.set(dx(y.fail.d),sy(k)+.95,sz(k));s.castShadow=true;const p=box(.05,.5,.05,0xffffff);p.position.set(dx(y.fail.d),sy(k)+.7,sz(k));G.step.add(s,p)}});
+ // labels
+ const side=()=>sel<25?-1:1;
+ const LB=[],lb=(on,cl,pos,txt,al)=>{const e=document.createElement('div');e.className='lb '+cl;V.append(e);LB.push({e,on,pos,txt,al:al||0})};
+ const topY=j=>F+Math.max(.05,S(mi,j)*PH);
+ lb([0],'sf',()=>[11,F,zt(-360)],()=>'6 hours ago',2);lb([0,4],'sf',()=>[-11.2,F,0],()=>'now',1);
+ lb([1],'br',()=>[xs(sel),2.75,zt(-190)],()=>'the window: 6 hours, ending 5 min ago');lb([1],'',()=>[xs(sel),-2.4,zt(-2)],()=>'5 min pause');
+ lb([1],'br',()=>[xs(sel),.45,zt(-300)],()=>'expected '+nf(X(mi,sel)));lb([1],'',()=>[xs(sel),yv(mi,sel)+(yv(mi,sel)<0?-.4:.45),zt(3)],()=>nm(sel)+' reads '+nf(R(mi,sel)));
+ lb([2],'br',()=>[xs(sel),0,.35],()=>'expected '+nf(X(mi,sel)),2);lb([2],'',()=>[xs(sel),yv(mi,sel)+(Math.abs(yv(mi,sel))<.4?-.45:0),.35],()=>'reads '+nf(R(mi,sel)),2);lb([2],'hot',()=>[xs(sel),yv(mi,sel)/2,-.35],()=>Math.abs(yv(mi,sel))<.9?'':'gap '+sg(R(mi,sel)-X(mi,sel)),1);
+ lb([3],'sf',()=>[side()*11.6,F,-7.6],()=>'far below expected');lb([3],'sf',()=>[side()*11.6,F,7.6],()=>'far above expected');lb([3],'sf',()=>[side()*12.4,F,0],()=>'as expected');
+ lb([3],'hot',()=>[xs(sel),F+1.5+bh(sel,bin(sel)),gapN(mi,sel)*1.3],()=>nm(sel)+': surprise '+S(mi,sel).toFixed(1));
+ lb([0,4],'hot',()=>{const o=order(mi)[0];return[xs(o),topY(o)+.4,PZ]},()=>S(mi,order(mi)[0])>2.5?nm(order(mi)[0]):'');lb([4],'',()=>[11.1,F+2.5*PH,PZ],()=>'surprise 2.5',2);
+ lb([4],'',()=>[0,2.9,PZ],()=>E.n[mi]>6?E.n[mi]+' above 2.5: gate shut, score 0':E.n[mi]+' above 2.5: gate open');
+ for(let q=0;q<3;q++)lb([5],'',()=>{const o=order(mi).slice(0,3).sort((a,b)=>a-b)[q];return[xs(o),F-.45-q*.62,PZ+.3]},()=>{const o=order(mi).slice(0,3).sort((a,b)=>a-b)[q];return nm(o)+' '+S(mi,o).toFixed(1)});
+ lb([5],'hot',()=>[orb.position.x,orb.position.y+.85,PZ],()=>E.n[mi]>6?'average '+E.top3[mi].toFixed(2)+', but the gate is shut: score 0':'score '+E.score[mi].toFixed(2));
+ lb([6],'br',()=>[-10.4,F+E.level*PH+.3,2],()=>'alarm level '+E.level.toFixed(2),2);lb([6],'',()=>[ax(mi),F+E.score[mi]*PH+.45,2],()=>E.score[mi].toFixed(2));
+ lb([6],'sf',()=>[ax(0),F-.1,3.2],()=>E.name==='mode'?'60 min earlier':'60 min before');lb([6],'sf',()=>[ax(60),F-.1,3.2],()=>E.name==='mode'?'end of the hour':'pump breaks');
+ D.cycles.forEach((y,k)=>{if(y.fail)lb([7],y.fail.lead?'':'sf',()=>[dx(y.fail.d),sy(k)+1.45,sz(k)],()=>y.fail.name+(y.fail.lead?': '+y.fail.lead+' min':': missed'))});
+ lb([7],'sf',()=>[dx(0),F-.1,sz(0)+1.3],()=>'1 Apr');lb([7],'sf',()=>[dx(153),F-.1,sz(0)+1.3],()=>'31 Aug');
+ const pl=(x,y,z)=>[PX+x*PS,F+y*PS,PZZ+z*PS];
+ lb([8],'',()=>pl(-2.6,4.15,0),()=>'electric motor');lb([8],'',()=>pl(.1,3.05,0),()=>'coupling');lb([8],'',()=>pl(2.6,.55,1.7),()=>'impeller');lb([8],'sf',()=>pl(5.4,2.9,0),()=>'water in');lb([8],'sf',()=>pl(2.2,7.1,-1.05),()=>'water out');
+ lb([8,6],'hot',()=>st===6?[-1-4.2*PS,F+5.4*PS,-6.5]:pl(-4.2,5.25,0),()=>E.alarm[mi]?'alarm':'');
+ lb([0],'',()=>pl(-1.4,6.2,0),()=>'the pump');lb([8],'sf',()=>[-10.2,F-.1,2.6],()=>'one lead per sensor',2);
+ const bin=j=>Math.max(0,Math.min(NB-1,Math.floor((gapN(mi,j)+6.5)/13*NB)));
+ const yv=(m,j)=>shape(gapN(m,j));
+ // redraw for the current minute
+ const draw=()=>{const p=flow.geometry.attributes.position.array,co=flow.geometry.attributes.color.array;
+  for(let j=0;j<50;j++){const e=X(mi,j),q=E.iqr[j];let last=0;for(let i=0;i<L;i++){const v=E.raw[(mi+i)*50+j];const a=bad(v)||bad(e)?last:Math.asinh((v-e)/q);last=a;const y=shape(a),k=((j*L+i)*2)*3;p[k+1]=p[k+4]=y;
+    c.copy(DIM).lerp(FOAM,.35+.65*i/L).lerp(HOT,Math.min(1,Math.max(0,(Math.abs(a)-2)/1.6)));co[k]=co[k+3]=c.r;co[k+1]=co[k+4]=c.g;co[k+2]=co[k+5]=c.b;
+    if(j===sel){const o=i*12,x=xs(j),z=zt(i-365);for(let s=0;s<4;s++){lineP[o+s*3]=x+[-.05,.05,.05,-.05][s];lineP[o+s*3+1]=y+[-.05,-.05,.05,.05][s];lineP[o+s*3+2]=z}}}}
+  flow.geometry.attributes.position.needsUpdate=flow.geometry.attributes.color.needsUpdate=lineG.attributes.position.needsUpdate=true;
+  const x=xs(sel),y=yv(mi,sel);med.position.set(x,0,zt(-185));med2.position.set(x,0,-.125);slab.position.set(x,0,zt(-185));pause.position.set(x,0,-.125);
+  gb.position.set(x,y/2,0);gb.scale.y=Math.max(.01,Math.abs(y));gd.position.set(x,y,0);ge2.position.set(x,0,0);
+  const o=order(mi),t3=o.slice(0,3),shut=E.n[mi]>6;
+  for(let j=0;j<50;j++){const s=S(mi,j);c.copy(s>2.5?(shut?GREY:HOT):FOAM);if(st===5&&!t3.includes(j))c.copy(DIM);if(s<=2.5&&st!==5)c.lerp(DIM,1-Math.min(1,s/2.5)*.8);if(j===sel&&s<=2.5&&st!==5)c.copy(WH);pil.setColorAt(j,c);
+   put(ball,j,xs(j),F+bh(j,bin(j))+.24,gapN(mi,j)*1.3,j===sel?1.5:1,j===sel?1.5:1,j===sel?1.5:1);ball.setColorAt(j,s>2.5?HOT:j===sel?WH:BR)}
+  pil.instanceColor.needsUpdate=ball.instanceColor.needsUpdate=ball.instanceMatrix.needsUpdate=true;
+  const cx=t3.reduce((a,j)=>a+xs(j),0)/3;orb.position.set(cx*.6,2.6,PZ);orb.material.color.copy(shut?GREY:HOT);
+  t3.forEach((j,i)=>{const a=new T.Vector3(xs(j),topY(j),PZ),b=orb.position,m=beams[i],d=b.clone().sub(a);m.position.copy(a).add(b).multiplyScalar(.5);m.scale.y=d.length();m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());m.material.color.copy(shut?GREY:HOT)});
+  for(let i=0;i<61;i++){const h=i>mi?.04:Math.max(.08,E.score[i]*PH);put(ab,i,ax(i),F+h/2,2,.25,h,.8);ab.setColorAt(i,i>mi?DIM:E.alarm[i]?HOT:E.n[i]>6?GREY:i===mi?WH:FOAM)}
+  wires.forEach((w,j)=>{const s=S(mi,j);w.material.color.copy(s>2.5?(shut?GREY:HOT):j===sel?WH:FOAM).multiplyScalar(s>2.5||j===sel?1:.5);w.scale.setScalar(1)});
+  const al=E.alarm[mi];lamp.material.color.copy(al?C(0x1a0400):C(0x5b7f80));lamp.material.emissive.copy(al?HOT:C(0));glow.intensity=al?.9:0;
+  ab.instanceMatrix.needsUpdate=ab.instanceColor.needsUpdate=true;lev.position.set(0,F+E.level*PH,2);dirty=3};
+ const land=()=>{for(let j=0;j<50;j++)for(let i=0;i<NB;i++){const h=Math.max(.015,bh(j,i)),n=j*NB+i;put(hill,n,xs(j),F+h/2,bz(i),j===sel?.4:.3,h,13/NB*1.3*.94);c.copy(DIM).lerp(FOAM,Math.min(1,h/4));if(j===sel)c.lerp(WH,.75);hill.setColorAt(n,c)}hill.instanceMatrix.needsUpdate=hill.instanceColor.needsUpdate=true};
+ // cameras
+ const view=s=>{const x=xs(sel),sd=side();return[[[7,9.2,27.5],[-5.4,-1.5,-1.6]],[[x+19,4,-4],[x,-.2,-8.6]],[[x+8.5,2.6,8],[x,-.6,-.9]],[[sd*17.5,10.5,(gapN(mi,sel)<0?-1:1)*14.5],[0,-2.2,0]],[[5,5,24.5],[0,-.7,1]],[[-3,4.4,25],[0,-.2,1]],[[4,2.4,25],[0,-1,2]],[[7,9.5,21],[0,-1.6,-.6]],[[-7.6,1.7,16.5],[-13.6,-.9,3.4]]][s]};
+ const cp=new T.Vector3(),ct=new T.Vector3();let fly=0,dirty=3;
+ const aim=jump=>{PU.position.set(st===6?-1:PX,F,st===6?-6.5:PZZ);const[p,t]=view(st);ct.set(...t);cp.set(...p).sub(ct);const a=cam.aspect,need=st===2?.9:st===8?1.15:1.55;cp.multiplyScalar(Math.max(1,Math.pow(need/a,.92))).add(ct);sc.fog.near=26+Math.max(0,cp.distanceTo(ct)-22);sc.fog.far=sc.fog.near+34;fly=1;if(jump||calm){cam.position.copy(cp);oc.target.copy(ct);fly=0}dirty=3};
+ oc.addEventListener('start',()=>fly=0);oc.addEventListener('change',()=>dirty=Math.max(dirty,2));
+ let W=0,H=0;const size=()=>{W=V.clientWidth;H=V.clientHeight;if(!W||!H)return;rn.setSize(W,H);cam.aspect=W/H;cam.updateProjectionMatrix();aim(true)};const ro=new ResizeObserver(size);ro.observe(V);
+ const v3=new T.Vector3();
+ const labels=()=>{for(const l of LB){const on=l.on.includes(st)&&G[['flow','one','gap','hill','pil','top','alm','step','pump'][st]].a>.6,t=on?l.txt():'';if(!t){l.e.style.opacity=0;continue}
+   if(l.t!==t){l.e.textContent=l.t=t;l.w=l.e.offsetWidth;l.h=l.e.offsetHeight}v3.set(...l.pos()).project(cam);if(v3.z>1){l.e.style.opacity=0;continue}
+   let x=(v3.x+1)/2*W-(l.al===2?-26:l.al===1?l.w+26:l.w/2),y=(1-v3.y)/2*H-l.h/2;x=Math.max(6,Math.min(W-l.w-6,x));y=Math.max(4,Math.min(H-l.h-4,y));l.e.style.transform=`translate(${x}px,${y}px)`;l.e.style.opacity=1}};
+ // picking
+ const rc=new T.Raycaster(),mp=new T.Vector2();let dn=0;
+ rn.domElement.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);
+ rn.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;const r=V.getBoundingClientRect();mp.set((e.clientX-r.left)/W*2-1,1-(e.clientY-r.top)/H*2);rc.setFromCamera(mp,cam);
+  const t=st===3?[ball,hill]:G.pil.a>.5?[pil]:[],h=rc.intersectObjects(t)[0];if(h)pick(h.object===hill?Math.floor(h.instanceId/NB):h.instanceId)});
+ let lt=0,spin=0;const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(.05,(t-lt)/1000||0);lt=t;
+  if(playing){acc+=dt*playing;if(acc>=1){acc=0;if(mi>=playEnd)stop();else setMin(mi+1)}dirty=2}
+  if(fly){const k=1-Math.exp(-dt*3.6);cam.position.lerp(cp,k);oc.target.lerp(ct,k);if(cam.position.distanceTo(cp)<.02)fly=0;dirty=2}
+  if(PU.a>.02&&!calm){if(!dead())spin+=dt;dirty=2;if(E.alarm[mi]){glow.intensity=.6+.5*Math.sin(t/200);lamp.material.emissive.copy(HOT).multiplyScalar(.75+.25*Math.sin(t/200))}}
+  rot.rotation.x=spin*7;for(const d of drops){const u=(d.u+spin*.22)%1,c1=Math.cos(d.a)*.26,s1=Math.sin(d.a)*.26;if(u<.45)d.position.set(5-u/.45*2.1,2+c1,s1);else d.position.set(2.2+c1,3.75+(u-.45)/.55*2.7,-1.05+s1)}
+  oc.update();
+  for(const n in G){const q=G[n],to=q.to[st];if(q.a!==to||!q.init){q.a=calm||Math.abs(q.a-to)<.01||!q.init?to:q.a+(to-q.a)*(1-Math.exp(-dt*6));q.init=1;q.visible=q.a>.01;q.traverse(o=>{if(o.material){o.material.opacity=o.material.b*q.a;if(o.isInstancedMesh)o.castShadow=q.a>.6}});dirty=2}}
+  let mv=0;for(let j=0;j<50;j++){const h=Math.max(.05,S(mi,j)*PH),d=h-hP[j];if(Math.abs(d)>.004){hP[j]+=calm?d:d*(1-Math.exp(-dt*11));mv=1}put(pil,j,xs(j),F+hP[j]/2,PZ,.3,hP[j],.5)}if(mv){pil.instanceMatrix.needsUpdate=true;dirty=2}
+  if(dirty-->0){rn.render(sc,cam);labels()}else dirty=0};
+ api={draw,land,aim};requestAnimationFrame(tick);
+}
+
+function now(){const j=sel,s=S(mi,j),N=E.nref,r=R(mi,j),x=X(mi,j),o=order(mi),n=E.n[mi],shut=n>6,al=E.alarm[mi];
+ const rare=s>=Math.log10(N+1)-.002?`as extreme as anything in ${N.toLocaleString('en-US')} normal minutes`:`about 1 in ${big(10**s)} normal minutes`;
+ const verdict=al?'<span class="hot">Alarm on.</span>':shut?'Gate shut, no alarm.':'No alarm.';
+ const miss=bad(r)?`${nm(j)} has no reading this minute, so its surprise is 0.`:0;
+ $('now').innerHTML=[
+  `${n} sensor${n===1?' is':'s are'} above 2.5. Score <b>${E.score[mi].toFixed(2)}</b> against a level of <span class="br">${E.level.toFixed(2)}</span>. ${verdict}`,
+  miss||`${nm(j)}: expected <span class="br">${nf(x)}</span>, reads <b>${nf(r)}</b>.`,
+  miss||`${nf(r)} − ${nf(x)} = <span class="hot">${sg(r-x)}</span>, on ${nm(j)}’s own scale.`,
+  miss||`${nm(j)}: a gap of ${sg(r-x)} is ${rare}. Surprise <span class="hot">${s.toFixed(1)}</span>.`,
+  shut?`<b>${n} sensors</b> moved together. More than 6, so the score is set to 0.`:`<b>${n} sensor${n===1?'':'s'}</b> above 2.5. Six or fewer, so this minute gets a score.`,
+  `(${o.slice(0,3).map(k=>S(mi,k).toFixed(2)).join(' + ')}) ÷ 3 = <span class="hot">${E.top3[mi].toFixed(2)}</span>${shut?', then set to 0 by the gate':''}.`,
+  `Score <b>${E.score[mi].toFixed(2)}</b>, level <span class="br">${E.level.toFixed(2)}</span>. ${verdict}`,
+  `Normal history behind the rarity tables grows from ${D.cycles[0].refd} days in the first cycle to ${D.cycles[7].refd} in the last.`,
+  (E.name==='28 Jun'?'The readings suggest the pump had already stopped about 6 hours before this failure was logged, so it is drawn still. ':mi===60&&E.name!=='mode'?'The log marks the pump <b>BROKEN</b>. ':'The log says the pump is <b>NORMAL</b>. ')+`${n} of 50 sensors are doing something rare. ${al?'<span class="hot">Alarm on.</span>':shut?'Too many at once, so no alarm.':'No alarm.'}`][st];
+ const left=60-mi;$('tn').textContent=E.name==='mode'?`minute ${mi} of the hour`:left?left+' min before':'pump breaks';}
+function spark(){const y=v=>6-v;$('spark').innerHTML=E.score.map((v,i)=>`<rect x="${i+.08}" width=".84" y="${y(Math.max(.15,v))}" height="${Math.max(.15,v)}" fill="${E.alarm[i]?'var(--hot)':E.n[i]>6?'#6d8f90':'var(--foam)'}" opacity="${i<=mi?1:.35}"/>`).join('')+`<line x1="0" x2="61" y1="${y(E.level)}" y2="${y(E.level)}" stroke="var(--brass)" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+function setMin(m){mi=m;$('t').value=m;api.draw();spark();now()}
+function stop(){playing=0;$('play').textContent='Play'}
+function play(to,sp){playEnd=to;playing=sp;acc=0;$('play').textContent='Pause'}
+function pick(j){sel=j;$('sn').value=j;api.land();api.draw();now();if(st>0&&st<4)api.aim()}
+function step(s){st=s;document.querySelectorAll('#steps button').forEach(b=>{+b.dataset.i===st?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current');});
+ $('cap').innerHTML=`<h2>${CAP[st][0]}</h2>${CAP[st][1]}`;$('prev').disabled=st===8;$('prev').style.opacity=st===8?.4:1;$('next').textContent=st===7?'Start over':'Next step';$('panel').scrollTop=0;api.draw();now();api.aim()}
+function event(i,intro){ev=i;E=D.events[i];$('ev').value=i;$('ta').textContent=E.name==='mode'?'start of the hour':'60 min before';$('tb').textContent=E.name==='mode'?'end':'pump breaks';stop();sel=order.call(0,E.key)[0];$('sn').value=sel;mi=calm?E.key:Math.max(0,E.key-12);api.land();setMin(mi);if(st>0&&st<4)api.aim();if(!calm)play(E.key,5)}
+load().then(()=>{
+ if(!window.THREE||!THREE.OrbitControls)return fail('The 3D library could not load. Check the connection and reload the page.');
+ E=D.events[0];$('ev').innerHTML=D.events.map((e,i)=>`<option value="${i}">${NOTE[e.name]}</option>`).join('');$('sn').innerHTML=D.sensors.map((s,j)=>`<option value="${j}">${nm(j)}</option>`).join('');
+ try{scene()}catch(e){console.error(e);return fail('This view needs WebGL, which is switched off or missing in this browser.')}
+ $('load').style.display='none';step(8);event(0);
+ $('steps').onclick=e=>{const b=e.target.closest('button');if(b)step(+b.dataset.i)};
+ $('next').onclick=()=>step(ORD[(ORD.indexOf(st)+1)%9]);$('prev').onclick=()=>step(ORD[Math.max(0,ORD.indexOf(st)-1)]);
+ $('ev').onchange=e=>event(+e.target.value);$('sn').onchange=e=>pick(+e.target.value);
+ $('t').oninput=e=>{stop();setMin(+e.target.value)};
+ $('play').onclick=()=>{if(playing)return stop();if(mi>=60)setMin(0);play(60,5)};
+ window.viz={step,event,setMin,stop,pick};
+}).catch(e=>{console.error(e);fail('The sensor readings could not be loaded. Reload the page to try again.')});
+}</script></body></html>
